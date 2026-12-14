@@ -24,14 +24,21 @@ const required = name => {
 }
 const resolveFile = name => path.resolve(required(name))
 
+const DEFAULT_NOTES = { tr:['Performans, güvenlik ve kararlılık iyileştirmeleri.'], en:['Performance, security and stability improvements.'] }
+// Release açıklaması iki dilli yazılabilir: önce Türkçe satırlar, sonra tek başına
+// "English" satırı ve İngilizce satırlar. Ayraç yoksa bütün satırlar Türkçe sayılır.
+const ENGLISH_HEADING = /^(?:#{1,6}\s*)?(?:english|ingilizce)\s*:?$/i
 function releaseNotes(file) {
-  if (!file || !fs.existsSync(file)) return ['Performans, güvenlik ve kararlılık iyileştirmeleri.']
-  const notes = fs.readFileSync(file, 'utf8')
-    .split(/\r?\n/)
-    .map(line => line.trim().replace(/^#{1,6}\s*/, '').replace(/^[-*+]\s+/, ''))
-    .filter(line => line && !/^```/.test(line))
+  if (!file || !fs.existsSync(file)) return { ...DEFAULT_NOTES }
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).map(line => line.trim())
+  const split = lines.findIndex(line => ENGLISH_HEADING.test(line))
+  const clean = part => part
+    .map(line => line.replace(/^#{1,6}\s*/, '').replace(/^[-*+]\s+/, ''))
+    .filter(line => line && !/^```/.test(line) && !/^(?:türkçe|turkish)\s*:?$/i.test(line))
     .slice(0, 40)
-  return notes.length ? notes : ['Performans, güvenlik ve kararlılık iyileştirmeleri.']
+  const tr = clean(split < 0 ? lines : lines.slice(0, split))
+  const en = split < 0 ? [] : clean(lines.slice(split + 1))
+  return { tr:tr.length ? tr : DEFAULT_NOTES.tr, en }
 }
 
 function fingerprintOf(privateKey) {
@@ -72,12 +79,15 @@ function main() {
   }
 
   const sha256 = crypto.createHash('sha256').update(fs.readFileSync(installer)).digest('hex')
+  const notes = releaseNotes(value('notes-file'))
   const manifest = {
     version,
     channel:'stable',
     download,
     sha256,
-    changelog:releaseNotes(value('notes-file')),
+    // Eski sürümler yalnız changelog alanını okur; Türkçe notlar orada kalır.
+    changelog:notes.tr,
+    ...(notes.en.length ? { changelogEn:notes.en } : {}),
     schemaVersion:1,
     product:'Senytra',
   }
@@ -89,6 +99,7 @@ function main() {
     download:manifest.download,
     sha256:manifest.sha256,
     changelog:manifest.changelog,
+    ...(manifest.changelogEn ? { changelogEn:manifest.changelogEn } : {}),
     payload,
   }
   if (privateKey) transition.signature = sign(privateKey)
