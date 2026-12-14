@@ -56,6 +56,9 @@ jobs:
             }
             $releaseTag = "v$draftVersion"
             $draftNotes = @($draft.changelog | ForEach-Object { [string]$_ }) -join "`n"
+            # İsteğe bağlı İngilizce notlar: yayın betiği "English" satırından sonrasını changelogEn yapar.
+            $englishNotes = @($draft.changelogEn | Where-Object { $_ } | ForEach-Object { [string]$_ })
+            if ($englishNotes.Count -gt 0) { $draftNotes = $draftNotes + "`nEnglish`n" + ($englishNotes -join "`n") }
           } else {
             $releaseTag = [string]$env:REQUESTED_TAG
             $draftNotes = [string]$env:RELEASE_NOTES
